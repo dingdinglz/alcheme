@@ -135,6 +135,26 @@ class SuggestionResponse(BaseModel):
     data: Optional[dict] = Field(default=None, description="返回数据")
 
 
+class EmotionSummaryRequest(BaseModel):
+    """情绪总结与反馈请求模型"""
+    transcription: str = Field(description="用户的文字内容（当日情绪文本或转录）")
+    history_limit: Optional[int] = Field(default=5, description="用于情绪分析的历史记忆条数上限")
+
+
+class EmotionSummaryResponse(BaseModel):
+    """
+    情绪总结与反馈响应模型
+    
+    data 字段包含：
+    - summary: 今日心情总结
+    - feedback: 心理反馈
+    - raw_output: 原始模型输出（可选，用于调试或展示完整文本）
+    """
+    success: bool = Field(description="是否成功")
+    message: str = Field(description="消息")
+    data: Optional[dict] = Field(default=None, description="返回数据")
+
+
 class UserMemoryCreate(BaseModel):
     """创建用户记忆的请求模型"""
     responses: List[str] = Field(description="前两轮用户回答（事件描述 + 感受细化）")

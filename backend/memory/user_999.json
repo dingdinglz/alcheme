@@ -1,0 +1,68 @@
+{
+  "user_id": 999,
+  "items": [
+    {
+      "id": 1,
+      "type": "treasured",
+      "summary": "熬夜黑客松，专注创造，思维碰撞乐趣无穷，值得珍视的高光时刻。",
+      "responses": [
+        "我今天虽然只睡了几个小时，但是我在参加一个黑客松，和大家碰撞思维并且创造一个产品，我觉得非常的有意思。",
+        "我觉得我非常的专注且有创造力"
+      ],
+      "importance_label": "值得珍视的",
+      "emotion_tags": [
+        "happy",
+        "neutral"
+      ],
+      "occurred_at": "2026-01-01T16:18:55.958464+00:00",
+      "created_at": "2026-01-01T16:18:57.594218+00:00"
+    },
+    {
+      "id": 2,
+      "type": "treasured",
+      "summary": "晨跑遇橙红日出，内心平静如被治愈，用户评价“平静”。",
+      "responses": [
+        "今天早上跑步时看到了美丽的日出，整个天空都是橙红色的。",
+        "我感到内心平静，有一种被治愈的感觉"
+      ],
+      "importance_label": "平静的",
+      "emotion_tags": [
+        "neutral",
+        "happy"
+      ],
+      "occurred_at": null,
+      "created_at": "2026-01-01T16:18:58.529714+00:00"
+    },
+    {
+      "id": 3,
+      "type": "treasured",
+      "summary": "工作压力大，任务突增致焦虑无力，情绪低落。",
+      "responses": [
+        "今天工作压力很大，老板又临时加了很多任务。",
+        "我觉得很焦虑，有点力不从心"
+      ],
+      "importance_label": "让人难受的",
+      "emotion_tags": [
+        "sad",
+        "angry"
+      ],
+      "occurred_at": null,
+      "created_at": "2026-01-01T16:18:59.419772+00:00"
+    },
+    {
+      "id": 4,
+      "type": "treasured",
+      "summary": "与朋友畅聊至深夜，笑声不断，氛围轻松愉悦，值得珍藏的美好时光。",
+      "responses": [
+        "晚上和朋友聊天，聊到了很多有趣的话题。",
+        "我觉得很放松，笑得很开心"
+      ],
+      "importance_label": "值得珍视的",
+      "emotion_tags": [
+        "happy"
+      ],
+      "occurred_at": null,
+      "created_at": "2026-01-01T16:19:00.150191+00:00"
+    }
+  ]
+}
