@@ -96,7 +96,7 @@ def _analyze_video_emotions(video_path, seg_model, modelA, modelB):
                 break
 
             frame_count += 1
-            if frame_count % 1 != 0:
+            if frame_count % 20 != 0:
                 continue
 
             seg_results = seg_model(frame, verbose=False)

@@ -140,14 +140,12 @@ async def transcribe_video(
             except Exception as e:
                 logger.warning(f"删除视频文件失败: {str(e)}")
         
-        """
         if audio_path and os.path.exists(audio_path):
             try:
                 os.remove(audio_path)
                 logger.info(f"已删除临时音频文件: {audio_path}")
             except Exception as e:
                 logger.warning(f"删除音频文件失败: {str(e)}")
-        """
 
 
 @router.post("/emotion", response_model=TranscriptionResponse)
