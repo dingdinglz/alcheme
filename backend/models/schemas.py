@@ -53,6 +53,9 @@ class UpdateProfileRequest(BaseModel):
     """更新用户信息请求模型"""
     nickname: Optional[str] = Field(default=None, description="昵称")
     password: Optional[str] = Field(default=None, min_length=6, description="新密码，至少6位")
+    memory: Optional[str] = Field(default=None, description="对用户的记忆，如 onboarding 档案")
+    has_onboarded: Optional[bool] = Field(default=None, description="是否已完成档案")
+    has_seen_guide: Optional[bool] = Field(default=None, description="是否已看过21天目标")
 
 
 class UserInfo(BaseModel):
@@ -71,6 +74,8 @@ class UserInfoDetail(BaseModel):
     phone: str = Field(description="手机号")
     nickname: str = Field(description="昵称")
     memory: Optional[str] = Field(default=None, description="对用户的记忆")
+    has_onboarded: bool = Field(default=False, description="是否已完成档案")
+    has_seen_guide: bool = Field(default=False, description="是否已看过21天目标")
     created_at: datetime = Field(description="创建时间")
     
     class Config:
@@ -104,6 +109,8 @@ class FollowUpQuestionRequest(BaseModel):
     user_response: str = Field(description="用户的视频转录回答")
     question_layer: int = Field(description="当前问题层级 (1/2/3)")
     conversation_history: Optional[list] = Field(default=None, description="对话历史")
+    face_emotion: Optional[dict] = Field(default=None, description="本段视频面部情绪统计，如 overall_emotions")
+    voice_emotion: Optional[str] = Field(default=None, description="本段语音情绪标签，如 happy/sad/neutral")
 
 
 class QuestionResponse(BaseModel):
@@ -159,3 +166,56 @@ class UserMemoryListResponse(BaseModel):
     success: bool = Field(description="是否成功")
     message: str = Field(description="消息")
     data: Optional[dict] = Field(default=None, description="返回数据（包含 items 列表）")
+
+
+# ==================== 每日会话摘要（长期记忆） ====================
+
+class DailyConversationTurn(BaseModel):
+    """每日会话中的单轮对话（仅用于生成摘要，不要求保存原文）"""
+    question: str = Field(description="当轮问题")
+    answer: str = Field(description="当轮回答（转录文字）")
+    layer: int = Field(description="层级 1/2/3")
+    voice_emotion: Optional[str] = Field(default=None, description="语音情绪标签（可选）")
+    face_emotion: Optional[dict] = Field(default=None, description="面部情绪统计（可选）")
+
+
+class DailySessionMemoryRequest(BaseModel):
+    """提交当天会话，用于生成当日记忆摘要并写入用户长期记忆"""
+    conversation_history: List[DailyConversationTurn] = Field(description="当天三轮对话（question/answer/layer）")
+    mood_type: Optional[str] = Field(default=None, description="整体心情（可选），如 good/mid/bad")
+    occurred_at: Optional[datetime] = Field(default=None, description="会话日期时间（可选，不填则使用服务器当前时间）")
+
+
+class DailySessionMemoryResponse(BaseModel):
+    """每日会话摘要响应"""
+    success: bool = Field(description="是否成功")
+    message: str = Field(description="消息")
+    data: Optional[dict] = Field(default=None, description="返回数据：daily_summary / updated_memory")
+
+
+# ==================== 限定日记（手账卡片） ====================
+
+class LimitedJournalTurn(BaseModel):
+    """限定日记：单轮对话"""
+    question: str = Field(description="当轮问题")
+    answer: str = Field(description="当轮回答（转录文字）")
+    layer: int = Field(description="层级 1/2/3")
+
+
+class LimitedJournalRequest(BaseModel):
+    """提交当天三轮对话，用于生成限定日记摘要与手账卡片"""
+    conversation_history: List[LimitedJournalTurn] = Field(description="当天三轮对话（question/answer/layer）")
+
+
+class LimitedJournalResponse(BaseModel):
+    """限定日记响应：返回摘要与图片生成 task_id"""
+    success: bool = Field(description="是否成功")
+    message: str = Field(description="消息")
+    data: Optional[dict] = Field(default=None, description="返回数据：summary_text / task_id / task_status / image_prompt(可选)")
+
+
+class LimitedJournalTaskResponse(BaseModel):
+    """限定日记任务查询响应：返回 task_status 与 image_url"""
+    success: bool = Field(description="是否成功")
+    message: str = Field(description="消息")
+    data: Optional[dict] = Field(default=None, description="返回数据：task_id / task_status / image_url(可选)")

@@ -2,11 +2,12 @@
 import logging
 from pathlib import Path
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import uvicorn
 
 from config import get_config
-from routers import health_router, video_router, auth_router, guide_router, suggestion_router, memory_router
+from routers import health_router, video_router, auth_router, guide_router, suggestion_router, memory_router, journal_router
 from models.database import init_database
 
 # 配置日志
@@ -23,6 +24,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# CORS：允许网页版调用 API（开发时放宽，避免 "Failed to fetch"）
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # 开发环境允许任意来源；生产请改为具体域名
+    allow_credentials=False,  # 使用 "*" 时须为 False
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["*"],
+)
+
 # 注册路由
 app.include_router(health_router)
 app.include_router(auth_router)
@@ -30,6 +41,7 @@ app.include_router(video_router)
 app.include_router(guide_router)
 app.include_router(suggestion_router)
 app.include_router(memory_router)
+app.include_router(journal_router)
 
 
 @app.on_event("startup")

@@ -8,6 +8,11 @@ env/
 venv/
 ENV/
 .venv
+# Windows 虚拟环境在项目根创建时的目录（如 python -m venv .）
+Lib/
+Scripts/
+Include/
+share/
 *.egg-info/
 dist/
 build/
@@ -17,6 +22,11 @@ build/
 temp/
 *.tmp
 *.log
+
+# 模型权重（体积大，不宜入仓）
+weights/
+*.pt
+*.onnx
 
 # 配置文件（包含敏感信息）
 config.yml

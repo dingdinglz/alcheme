@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>三种情绪动画 - 修复版</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px;
+            color: white;
+        }
+        h1 {
+            font-size: 24px;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #ff6b6b, #f1c40f, #5dade2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .subtitle { color: #888; margin-bottom: 40px; font-size: 14px; }
+        .cards {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            justify-content: center;
+            max-width: 800px;
+        }
+        .card {
+            background: rgba(255,255,255,0.05);
+            border-radius: 20px;
+            padding: 30px;
+            width: 240px;
+            text-align: center;
+            text-decoration: none;
+            color: white;
+            border: 1px solid rgba(255,255,255,0.1);
+            transition: all 0.3s;
+        }
+        .card:hover { transform: translateY(-5px); background: rgba(255,255,255,0.1); }
+        .card-icon { font-size: 48px; margin-bottom: 15px; }
+        .card-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+        .card-desc { font-size: 12px; color: #888; line-height: 1.5; }
+        .card.anger { border-color: rgba(255,107,107,0.3); }
+        .card.calm { border-color: rgba(93,173,226,0.3); }
+        .card.positive { border-color: rgba(241,196,15,0.3); }
+        .card.avatar { border-color: rgba(255,255,255,0.2); }
+        
+        .sfx-list {
+            margin-top: 40px;
+            text-align: center;
+            max-width: 600px;
+        }
+        .sfx-title { font-size: 16px; color: #ffd700; margin-bottom: 15px; }
+        .sfx-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+        }
+        .sfx-tag {
+            background: rgba(255,255,255,0.1);
+            padding: 6px 12px;
+            border-radius: 15px;
+            font-size: 11px;
+            color: #aaa;
+        }
+    </style>
+</head>
+<body>
+    <h1>三种情绪动画 - 修复版</h1>
+    <p class="subtitle">完整流程 + 音效 + 流畅动画</p>
+    
+    <div class="cards">
+        <a href="anger.html" class="card anger">
+            <div class="card-icon">🔥</div>
+            <div class="card-title">愤怒</div>
+            <div class="card-desc">锤子敲击 → 石头破碎 → 收集碎片 → 熔炉焚烧 → 绿芽生长</div>
+        </a>
+        <a href="calm.html" class="card calm">
+            <div class="card-icon">🌊</div>
+            <div class="card-title">平和</div>
+            <div class="card-desc">风吹石头 → 圆润小石 → 收集入瓶</div>
+        </a>
+        <a href="positive.html" class="card positive">
+            <div class="card-icon">⭐</div>
+            <div class="card-title">积极</div>
+            <div class="card-desc">锤子敲击 → 金光显现 → 收集金矿石 → 入瓶</div>
+        </a>
+        <a href="avatar_position.html" class="card avatar">
+            <div class="card-icon">👤</div>
+            <div class="card-title">头像位置</div>
+            <div class="card-desc">微信头像 + 角标位置关系代码示例</div>
+        </a>
+    </div>
+    
+    <div class="sfx-list">
+        <div class="sfx-title">🔊 音效列表（12个）</div>
+        <div class="sfx-tags">
+            <span class="sfx-tag">锤子敲击</span>
+            <span class="sfx-tag">石头碎裂</span>
+            <span class="sfx-tag">碎片掉落</span>
+            <span class="sfx-tag">手收集</span>
+            <span class="sfx-tag">熔炉开门</span>
+            <span class="sfx-tag">火焰燃烧</span>
+            <span class="sfx-tag">灰烬倒入</span>
+            <span class="sfx-tag">瓶子开盖</span>
+            <span class="sfx-tag">绿芽生长</span>
+            <span class="sfx-tag">风吹</span>
+            <span class="sfx-tag">金光闪耀</span>
+            <span class="sfx-tag">完成音效</span>
+        </div>
+    </div>
+</body>
+</html>

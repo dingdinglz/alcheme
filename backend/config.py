@@ -1,7 +1,7 @@
 """配置管理模块"""
 import yaml
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
@@ -48,9 +48,48 @@ class JWTConfig(BaseModel):
     access_token_expire_minutes: int = 10080  # 7天
 
 
+class ModelScopeImageConfig(BaseModel):
+    """ModelScope 文生图配置（限定日记用）"""
+    api_key: Optional[str] = None
+    base_url: str = "https://api-inference.modelscope.cn/"
+    model: str = "Qwen/Qwen-Image"
+    size: str = "1024x1536"
+
+
+class PoemSearchConfig(BaseModel):
+    """联网搜索诗句配置（限定日记：今日一句）"""
+
+    enabled: bool = True
+
+    # 由用户提供的搜索 API
+    base_url: Optional[str] = None
+    api_key: Optional[str] = None
+
+    # 诗句 LLM 兜底（不影响全局 openai.model）
+    llm_model: Optional[str] = None
+
+    # 请求方式：GET/POST（二选一，按你提供的 API 来）
+    method: str = "GET"
+    query_param: str = "q"
+
+    # 鉴权：优先 header，其次 query 参数
+    api_key_header: Optional[str] = "Authorization"
+    api_key_prefix: str = "Bearer "
+    api_key_param: Optional[str] = None
+
+    extra_headers: Dict[str, str] = Field(default_factory=dict)
+    timeout_seconds: float = 15.0
+
+    # 响应解析：items_path 若为空则直接在整体里找 text_fields
+    items_path: Optional[str] = None  # 支持 dot path，如 "data.items"
+    text_fields: List[str] = Field(default_factory=lambda: ["snippet", "content", "text", "title"])
+
+
 class AppConfig(BaseModel):
     """应用总配置"""
     openai: OpenAIConfig
+    modelscope_image: Optional[ModelScopeImageConfig] = Field(default=None)
+    poem_search: Optional[PoemSearchConfig] = Field(default=None)
     speech_to_text: SpeechToTextConfig
     upload: UploadConfig
     database: DatabaseConfig

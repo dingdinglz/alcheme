@@ -144,7 +144,10 @@ class AuthService:
         db: Session,
         user: User,
         nickname: Optional[str] = None,
-        password: Optional[str] = None
+        password: Optional[str] = None,
+        memory: Optional[str] = None,
+        has_onboarded: Optional[bool] = None,
+        has_seen_guide: Optional[bool] = None,
     ) -> User:
         """
         更新用户信息
@@ -154,6 +157,9 @@ class AuthService:
             user: 用户对象
             nickname: 新昵称（可选）
             password: 新密码（可选）
+            memory: 对用户的记忆，如 onboarding 档案（可选）
+            has_onboarded: 是否已完成档案（可选）
+            has_seen_guide: 是否已看过21天目标（可选）
             
         Returns:
             更新后的用户对象
@@ -163,6 +169,15 @@ class AuthService:
         
         if password is not None:
             user.password_hash = AuthService.hash_password(password)
+        
+        if memory is not None:
+            user.memory = memory
+        
+        if has_onboarded is not None:
+            user.has_onboarded = has_onboarded
+        
+        if has_seen_guide is not None:
+            user.has_seen_guide = has_seen_guide
         
         db.commit()
         db.refresh(user)

@@ -3,6 +3,7 @@ module.exports = {
     name: 'alcheme',
     slug: 'alcheme',
     version: '1.0.0',
+    runtimeVersion: '1.0.0',
     orientation: 'portrait',
     icon: './assets/images/icon.png',
     scheme: 'alcheme',
@@ -42,6 +43,13 @@ module.exports = {
           microphonePermission: 'Allow $(PRODUCT_NAME) to access your microphone',
         },
       ],
+      [
+        'expo-media-library',
+        {
+          photosPermission: 'Allow $(PRODUCT_NAME) to access your photos',
+          savePhotosPermission: 'Allow $(PRODUCT_NAME) to save photos',
+        },
+      ],
       'expo-router',
       [
         'expo-splash-screen',
@@ -61,7 +69,8 @@ module.exports = {
       reactCompiler: true,
     },
     extra: {
-      apiBaseUrl: process.env.API_BASE_URL || 'http://localhost:8000',
+      // 固定使用当前电脑内网 IP，避免被 .env 里的 API_BASE_URL 覆盖
+      apiBaseUrl: 'http://192.168.2.126:8000',
     },
   },
 };

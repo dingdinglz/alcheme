@@ -151,50 +151,55 @@ class VideoService:
     @staticmethod
     def extract_audio(video_path: str, output_dir: str) -> str:
         """
-        从视频文件中提取音频
-        
+        从视频文件中提取音频（优化版本）
+
         Args:
             video_path: 视频文件路径
             output_dir: 输出目录
-            
+
         Returns:
             音频文件路径
-            
+
         Raises:
             Exception: 提取音频失败时抛出异常
         """
         try:
             # 确保输出目录存在
             Path(output_dir).mkdir(parents=True, exist_ok=True)
-            
+
             # 获取视频文件名（不含扩展名）
             video_filename = Path(video_path).stem
             audio_path = os.path.join(output_dir, f"{video_filename}.wav")
-            
+
             logger.info(f"开始从视频中提取音频: {video_path}")
-            
-            # 加载视频文件
-            video = VideoFileClip(video_path)
-            
+
+            # 加载视频文件（优化：不加载视频帧，只加载音频）
+            video = VideoFileClip(video_path, audio=True, fps_source='fps')
+
             # 提取音频
             audio = video.audio
             if audio is None:
                 raise ValueError("视频文件中没有音频轨道")
-            
-            # 保存为WAV格式（API要求）
+
+            # 保存为WAV格式（优化参数）
+            # 使用16kHz采样率（语音识别足够）和单声道以减少文件大小和处理时间
             audio.write_audiofile(
                 audio_path,
                 codec='pcm_s16le',
-                logger=None  # 禁用moviepy的进度日志
+                fps=16000,  # 降低采样率到16kHz（语音识别推荐值）
+                nbytes=2,   # 16位音频
+                bitrate='64k',  # 降低比特率
+                logger=None,  # 禁用 moviepy 的进度日志（部分版本不支持 verbose 参数）
+                ffmpeg_params=["-ac", "1"]  # 转换为单声道
             )
-            
+
             # 关闭资源
             audio.close()
             video.close()
-            
+
             logger.info(f"音频提取成功: {audio_path}")
             return audio_path
-            
+
         except Exception as e:
             logger.error(f"提取音频失败: {str(e)}")
             raise Exception(f"提取音频失败: {str(e)}")

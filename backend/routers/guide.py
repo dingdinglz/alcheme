@@ -58,7 +58,8 @@ async def get_initial_question(
         )
         
         if error:
-            raise HTTPException(status_code=500, detail=error)
+            is_rate_limited = ("429" in error) or ("rate limit" in error.lower()) or ("限流" in error)
+            raise HTTPException(status_code=429 if is_rate_limited else 500, detail=error)
         
         return QuestionResponse(
             success=True,
@@ -74,7 +75,9 @@ async def get_initial_question(
         raise
     except Exception as e:
         logger.error(f"生成初始引导问题失败: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"生成初始引导问题失败: {str(e)}")
+        msg = str(e)
+        is_rate_limited = ("429" in msg) or ("rate limit" in msg.lower()) or ("限流" in msg)
+        raise HTTPException(status_code=429 if is_rate_limited else 500, detail=f"生成初始引导问题失败: {msg}")
 
 
 @router.post("/follow-up", response_model=QuestionResponse)
@@ -119,16 +122,19 @@ async def get_follow_up_question(
                 
         logger.info(f"用户 {current_user.phone} 请求第 {request.question_layer + 1} 层引导问题")
         
-        # 生成后续问题
+        # 生成后续问题（传入本段面部与语音情绪，用于调整追问）
         question, error = guide_service.generate_follow_up_question(
             previous_question=request.previous_question,
             user_response=request.user_response,
             question_layer=request.question_layer,
-            conversation_history=request.conversation_history
+            conversation_history=request.conversation_history,
+            face_emotion=request.face_emotion,
+            voice_emotion=request.voice_emotion,
         )
         
         if error:
-            raise HTTPException(status_code=500, detail=error)
+            is_rate_limited = ("429" in error) or ("rate limit" in error.lower()) or ("限流" in error)
+            raise HTTPException(status_code=429 if is_rate_limited else 500, detail=error)
         
         # 如果已经是第三层，返回对话结束标识
         if question is None and request.question_layer >= 3:
@@ -164,5 +170,7 @@ async def get_follow_up_question(
         raise
     except Exception as e:
         logger.error(f"生成后续引导问题失败: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"生成后续引导问题失败: {str(e)}")
+        msg = str(e)
+        is_rate_limited = ("429" in msg) or ("rate limit" in msg.lower()) or ("限流" in msg)
+        raise HTTPException(status_code=429 if is_rate_limited else 500, detail=f"生成后续引导问题失败: {msg}")
 

@@ -1,3 +1,19 @@
 .DS_Store
 demo_file/
 .idea/
+
+# 依赖与虚拟环境（避免 too many active changes）
+node_modules/
+.venv/
+frontend/.expo/
+.expo/
+.claude/
+*.log
+.env
+.env.local
+.env.*.local
+
+# 本地配置/数据（避免隐私与噪音）
+backend/config.yml
+backend/memory/
+frontend/MyExpoApp/

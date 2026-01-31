@@ -4,9 +4,10 @@ import { videoService } from '@/services/video';
 import { BlurView } from 'expo-blur';
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useFocusEffect } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Modal, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Modal, Platform, StyleSheet, Text, TouchableOpacity, TouchableWithoutFeedback, View } from 'react-native';
 
 interface ConversationRecord {
     question: string;
@@ -14,14 +15,21 @@ interface ConversationRecord {
     layer: number;
     voiceEmotion: string;
     faceEmotion: {
-        angry: number;
-        disgust: number;
-        fear: number;
-        happy: number;
-        sad: number;
-        surprise: number;
-        neutral: number;
-    };
+        overall_emotions?: Record<string, number>;
+        total_detections?: number;
+        [key: string]: unknown;
+    } | null;
+    faceEmotionMeta?: {
+        total_frames?: number;
+        fps?: number;
+        duration?: number;
+        processed_frames?: number;
+        total_detections?: number;
+        unique_emotions?: number;
+        sample_every_n_frames?: number;
+        confidence_threshold?: number;
+        [key: string]: unknown;
+    } | null;
 }
 
 export default function VideoSessionScreen() {
@@ -32,22 +40,33 @@ export default function VideoSessionScreen() {
     const [currentLayer, setCurrentLayer] = useState<number>(0);
     const [isRecording, setIsRecording] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
+    const [cameraReady, setCameraReady] = useState(false);
+    const [cameraRefReady, setCameraRefReady] = useState(false);
     const [conversationHistory, setConversationHistory] = useState<ConversationRecord[]>([]);
     const [showSkipModal, setShowSkipModal] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [warning, setWarning] = useState<string | null>(null); // 新增：用于显示警告而不卸载摄像头
 
     const scaleAnim = useRef(new Animated.Value(1)).current;
     const overlayOpacity = useRef(new Animated.Value(0)).current;
     const modalOpacity = useRef(new Animated.Value(0)).current;
     const modalScale = useRef(new Animated.Value(0.9)).current;
     const bounceAnim = useRef(new Animated.Value(0)).current;
-    const cameraRef = useRef<CameraView>(null);
+    const cameraRef = useRef<CameraView | null>(null);
     const recordingRef = useRef<any>(null);
     const isInitialized = useRef(false);
     const recordingStartTime = useRef<number>(0);
+    const startRecordingRetryCount = useRef(0);
+    const isStoppingRef = useRef(false);
+    const MAX_START_RETRIES = 120; // 最长约 24 秒（200ms * 120），冷启动/模拟器更稳
 
     const { completeDailySession, token } = useApp();
     const router = useRouter();
+
+    const setCameraRefSafe = useCallback((ref: CameraView | null) => {
+        cameraRef.current = ref;
+        setCameraRefReady(!!ref);
+    }, []);
 
     // 请求权限
     useEffect(() => {
@@ -64,10 +83,66 @@ export default function VideoSessionScreen() {
 
     // 初始化：获取第一个问题
     useEffect(() => {
+        console.log('🔍 [DEBUG] 初始化 useEffect 触发:', {
+            cameraGranted: cameraPermission?.granted,
+            micGranted: microphonePermission?.granted,
+            hasQuestion: !!currentQuestion,
+            token: !!token
+        });
+
         if (cameraPermission?.granted && microphonePermission?.granted && !currentQuestion) {
+            console.log('🔍 [DEBUG] 条件满足，调用 initializeSession');
             initializeSession();
+        } else {
+            console.log('🔍 [DEBUG] 条件不满足，不调用 initializeSession');
         }
     }, [cameraPermission, microphonePermission]);
+
+    // 有题目且未在录制/处理时自动开始录制（首次进入 + 从 tabs 再进入都靠这里或 useFocusEffect）
+    useEffect(() => {
+        console.log('🔍 [DEBUG] useEffect 触发 - 自动录制检查:', {
+            cameraGranted: cameraPermission?.granted,
+            micGranted: microphonePermission?.granted,
+            hasQuestion: !!currentQuestion,
+            isRecording,
+            isProcessing,
+            currentLayer
+        });
+
+        if (
+            cameraPermission?.granted &&
+            microphonePermission?.granted &&
+            cameraReady &&
+            cameraRefReady &&
+            currentQuestion &&
+            !isRecording &&
+            !isProcessing
+        ) {
+            console.log('🔍 [DEBUG] 条件满足，准备开始录制...');
+            startRecording();
+        } else {
+            console.log('🔍 [DEBUG] 条件不满足，不开始录制');
+        }
+    }, [cameraPermission?.granted, microphonePermission?.granted, cameraReady, cameraRefReady, currentQuestion, isRecording, isProcessing]);
+
+    // 每次进入此页（含从 tabs 点拍摄进入）：若已有题目且未在录制/处理，再触发一次开始录制
+    useFocusEffect(
+        useCallback(() => {
+            if (
+                cameraPermission?.granted &&
+                microphonePermission?.granted &&
+                cameraReady &&
+                cameraRefReady &&
+                currentQuestion &&
+                !isRecording &&
+                !isProcessing
+            ) {
+                startRecordingRetryCount.current = 0;
+                const t = setTimeout(() => startRecording(), 100);
+                return () => clearTimeout(t);
+            }
+        }, [cameraPermission?.granted, microphonePermission?.granted, cameraReady, cameraRefReady, currentQuestion, isRecording, isProcessing])
+    );
 
     // 跳动动画
     useEffect(() => {
@@ -91,24 +166,32 @@ export default function VideoSessionScreen() {
     }, []);
 
     const initializeSession = async () => {
+        console.log('🔍 [DEBUG] initializeSession 被调用');
         // 防止重复初始化
         if (isInitialized.current) {
+            console.log('🔍 [DEBUG] 已经初始化过，跳过');
             return;
         }
         isInitialized.current = true;
 
         try {
             if (!token) {
+                console.log('❌ [DEBUG] 未找到认证令牌');
                 setError('未找到认证令牌');
                 return;
             }
 
+            console.log('🔍 [DEBUG] 开始获取初始问题，token:', token ? '存在' : '不存在');
             const response = await videoService.getInitialQuestion('晴天', token);
+            console.log('🔍 [DEBUG] 初始问题响应:', JSON.stringify(response, null, 2));
+
             if (response.success && response.data) {
+                console.log('🔍 [DEBUG] 设置初始问题:', response.data.question);
                 setCurrentQuestion(response.data.question);
                 setCurrentLayer(response.data.layer);
-                // 获取问题后自动开始录制
-                startRecording();
+                // 由 useEffect（currentQuestion 变化）触发 startRecording，避免 cameraRef 未就绪
+            } else {
+                console.log('❌ [DEBUG] 获取初始问题失败，响应:', response);
             }
         } catch (err) {
             console.error('获取初始问题失败:', err);
@@ -118,38 +201,56 @@ export default function VideoSessionScreen() {
     };
 
     const startRecording = async () => {
+        console.log('🔍 [DEBUG] startRecording 被调用, cameraRef.current:', !!cameraRef.current);
+        console.log('🔍 [DEBUG] 当前平台:', Platform.OS);
+        console.log('🔍 [DEBUG] 当前状态 - isRecording:', isRecording, 'recordingRef:', !!recordingRef.current);
+
+        // 防止重复调用
+        if (isRecording || recordingRef.current) {
+            console.log('⚠️ [DEBUG] 已经在录制中，跳过此次调用');
+            return;
+        }
+
+        if (!cameraReady || !cameraRefReady) {
+            console.log('🔍 [DEBUG] camera 还未 ready（cameraReady/cameraRefReady）:', { cameraReady, cameraRefReady });
+            return;
+        }
+
+        // Web 平台警告
+        if (Platform.OS === 'web') {
+            console.warn('⚠️ 当前在 Web 平台，视频录制功能可能不稳定');
+            setWarning('Web 平台录制功能有限，建议使用真机测试');
+            setTimeout(() => setWarning(null), 5000);
+        }
+
         try {
-            if (!cameraRef.current) return;
-
-            // 确保之前的录制已经停止
-            if (isRecording && recordingRef.current) {
-                try {
-                    cameraRef.current.stopRecording();
-                    // 等待之前的录制 promise 完成
-                    await recordingRef.current;
-                } catch (e) {
-                    console.log('停止之前的录制:', e);
+            if (!cameraRef.current) {
+                console.log('🔍 [DEBUG] cameraRef 未就绪，重试次数:', startRecordingRetryCount.current);
+                if (startRecordingRetryCount.current < MAX_START_RETRIES) {
+                    startRecordingRetryCount.current += 1;
+                    setTimeout(() => startRecording(), 200);
+                } else {
+                    console.error('❌ [DEBUG] cameraRef 重试次数已达上限，继续等待用户重试/重新进入页面');
+                    // 不要 setError（会卸载 CameraView，cameraRef 永远不会变成非空）
+                    setWarning('摄像头仍在初始化中，请稍等片刻或重新进入此页面');
+                    setTimeout(() => setWarning(null), 4000);
                 }
-                // 清空引用
-                recordingRef.current = null;
-                // 等待一小段时间确保停止完成
-                await new Promise(resolve => setTimeout(resolve, 300));
+                return;
             }
+            startRecordingRetryCount.current = 0;
 
-            // 先启动录制，再设置状态
-            // 不要 await，直接保存 promise
-            recordingRef.current = cameraRef.current.recordAsync({
-                maxDuration: 120, // 最长2分钟
-            });
+            console.log('🔍 [DEBUG] 开始新的录制...');
 
-            // 等待一小段时间确保录制已经真正开始
-            await new Promise(resolve => setTimeout(resolve, 500));
-
-            // 录制开始后再设置状态和记录开始时间
+            // 先设置状态，防止重复调用
             setIsRecording(true);
             recordingStartTime.current = Date.now();
 
-            console.log('录制已开始');
+            // 然后开始录制
+            recordingRef.current = cameraRef.current.recordAsync({
+                maxDuration: 120,
+            });
+
+            console.log('✅ 录制已开始');
         } catch (err) {
             console.error('开始录制失败:', err);
             setError('录制失败，请重试');
@@ -159,36 +260,75 @@ export default function VideoSessionScreen() {
     };
 
     const stopRecording = async () => {
-        try {
-            if (!cameraRef.current || !recordingRef.current) return;
+        if (isStoppingRef.current) {
+            console.log('🔍 [DEBUG] 已经在停止录制中，跳过');
+            return;
+        }
+        if (!cameraRef.current) {
+            console.log('🔍 [DEBUG] cameraRef 不存在，无法停止录制');
+            return;
+        }
+        if (!recordingRef.current) {
+            console.log('🔍 [DEBUG] recordingRef 不存在，无法停止录制');
+            return;
+        }
 
-            // 先停止录制
+        isStoppingRef.current = true;
+        setIsProcessing(true);
+        setIsRecording(false);
+
+        console.log('🔍 [DEBUG] 开始停止录制...');
+
+        try {
+            const recordPromise = recordingRef.current;
+
+            // 调用停止录制 - 这会让 recordAsync 的 Promise resolve
+            console.log('🔍 [DEBUG] 调用 cameraRef.current.stopRecording()');
             cameraRef.current.stopRecording();
 
-            // 等待录制完成并获取视频
-            const video = await recordingRef.current;
+            // 直接等待 Promise resolve，不要额外的延迟
+            console.log('🔍 [DEBUG] 等待录制 Promise resolve...');
 
-            // 清空引用
+            const video = await recordPromise;
+
+            // 清空录制引用
             recordingRef.current = null;
 
+            console.log('🔍 [DEBUG] 录制 Promise resolved:', {
+                hasVideo: !!video,
+                hasUri: !!(video?.uri),
+                uri: video?.uri
+            });
+
             if (video && video.uri) {
+                console.log('✅ [DEBUG] 成功获取视频，开始处理');
                 await processVideo(video.uri);
+            } else {
+                console.error('⚠️ 无法上传：无视频或 uri');
+                setWarning('录制失败，请重新录制');
+                setIsProcessing(false);
+                setTimeout(() => setWarning(null), 3000);
             }
         } catch (err) {
             console.error('停止录制失败:', err);
-            setError('停止录制失败');
+            console.log('⚠️ 录制失败，但保持摄像头可用');
             recordingRef.current = null;
+            setWarning('录制处理失败，请重新录制');
+            setIsProcessing(false);
+            setTimeout(() => setWarning(null), 3000);
+        } finally {
+            isStoppingRef.current = false;
+            console.log('🔍 [DEBUG] stopRecording 完成');
         }
     };
 
     const processVideo = async (videoUri: string) => {
+        console.log('processVideo 开始，URI:', videoUri);
         if (!token) {
             setError('未找到认证令牌');
+            setIsProcessing(false);
             return;
         }
-
-        setIsProcessing(true);
-        setIsRecording(false);
 
         console.log('开始处理视频，URI:', videoUri);
 
@@ -198,38 +338,35 @@ export default function VideoSessionScreen() {
             const normalizedUri = videoUri.startsWith('file://') ? videoUri : `file://${videoUri}`;
             console.log('标准化后的 URI:', normalizedUri);
 
-            // 串行调用两个视频处理API（避免同时读取同一文件的并发问题）
-            console.log('开始视频转录...');
-            const transcribeResult = await videoService.transcribeVideo(normalizedUri, token);
-            console.log('视频转录完成:', transcribeResult.success);
+            console.log('正在上传视频并处理（一次上传：转录+面部情绪）...');
+            const processResult = await videoService.processVideo(normalizedUri, token);
+            console.log('视频处理完成:', processResult.success);
 
-            if (!transcribeResult.success) {
-                throw new Error('视频转录失败');
-            }
-
-            console.log('开始情绪分析...');
-            const emotionResult = await videoService.analyzeVideoEmotion(normalizedUri, token);
-            console.log('情绪分析完成:', emotionResult.success);
-
-            if (!emotionResult.success) {
-                throw new Error('情绪分析失败');
+            if (!processResult.success) {
+                throw new Error('视频处理失败');
             }
 
             // 保存对话记录
             const record: ConversationRecord = {
                 question: currentQuestion,
-                answer: transcribeResult.data.transcription,
+                answer: processResult.data.transcription,
                 layer: currentLayer,
-                voiceEmotion: transcribeResult.data.emotion,
-                faceEmotion: emotionResult.data.emotion_stats,
+                voiceEmotion: processResult.data.voice_emotion,
+                faceEmotion: processResult.data.face_emotion,
+                faceEmotionMeta: processResult.data.face_emotion_meta ?? null,
             };
 
             const updatedHistory = [...conversationHistory, record];
             setConversationHistory(updatedHistory);
 
-            // 如果还没有完成3个问题，获取下一个问题
+            // 如果还没有完成3个问题，获取下一个问题（传入本段面部与语音情绪）
             if (currentLayer < 3) {
-                await getNextQuestion(transcribeResult.data.transcription, updatedHistory);
+                await getNextQuestion(
+                    processResult.data.transcription,
+                    updatedHistory,
+                    record.faceEmotion ?? undefined,
+                    record.voiceEmotion ?? undefined
+                );
             } else {
                 console.log('Conversation finished (loop), navigating to result. History:', updatedHistory);
                 // 完成所有问题，显示结果
@@ -241,7 +378,8 @@ export default function VideoSessionScreen() {
             }
         } catch (err) {
             console.error('处理视频失败:', err);
-            setError(err instanceof Error ? err.message : '处理失败');
+            const msg = err instanceof Error ? err.message : String(err);
+            setError(msg || '处理失败');
             setIsProcessing(false);
             // 错误时直接结束会话
             setTimeout(() => {
@@ -251,16 +389,27 @@ export default function VideoSessionScreen() {
         }
     };
 
-    const getNextQuestion = async (userResponse: string, currentHistory: ConversationRecord[]) => {
+    const getNextQuestion = async (
+        userResponse: string,
+        currentHistory: ConversationRecord[],
+        faceEmotion?: ConversationRecord['faceEmotion'],
+        voiceEmotion?: string | null
+    ) => {
         try {
             if (!token) return;
+
+            console.log('🔍 [DEBUG] 请求下一个问题, currentLayer:', currentLayer);
 
             const response = await videoService.getFollowUpQuestion(
                 currentQuestion,
                 userResponse,
                 currentLayer,
-                token
+                token,
+                faceEmotion ?? undefined,
+                voiceEmotion ?? undefined
             );
+
+            console.log('🔍 [DEBUG] 收到响应:', JSON.stringify(response, null, 2));
 
             if (response.success && response.data) {
                 if (response.data.finished || !response.data.question) {
@@ -273,15 +422,24 @@ export default function VideoSessionScreen() {
                     });
                 } else {
                     // 设置下一个问题
-                    setCurrentQuestion(response.data.question);
+                    console.log('🔍 [DEBUG] 设置新问题:', response.data.question);
+                    console.log('🔍 [DEBUG] 当前层级:', currentLayer, '-> 新层级:', response.data.layer);
+
                     // 确保层级递增，防止死循环
                     const nextLayer = response.data.layer && response.data.layer > currentLayer
                         ? response.data.layer
                         : currentLayer + 1;
+
+                    // 批量更新状态，确保同步
                     setCurrentLayer(nextLayer);
                     setIsProcessing(false);
-                    // 自动开始录制下一个问题
-                    startRecording();
+
+                    // 延迟设置问题，确保其他状态先更新完成
+                    setTimeout(() => {
+                        setCurrentQuestion(response.data.question);
+                        console.log('🔍 [DEBUG] 状态已更新, 等待自动录制触发...');
+                    }, 100);
+                    // 由 useEffect（currentQuestion / isProcessing 变化）自动开始录制
                 }
             } else {
                 console.error('获取问题失败: 响应异常', response);
@@ -426,75 +584,92 @@ export default function VideoSessionScreen() {
 
     return (
         <View style={styles.container}>
-            <CameraView ref={cameraRef} style={styles.camera} facing="front" mode="video">
-                <View style={styles.overlay}>
-                    <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
-                        <ThemedText style={styles.skipText}>跳过</ThemedText>
-                    </TouchableOpacity>
+            <CameraView
+                ref={setCameraRefSafe}
+                style={styles.camera}
+                facing="front"
+                mode="video"
+                onCameraReady={() => {
+                    console.log('✅ [DEBUG] CameraView onCameraReady');
+                    setCameraReady(true);
+                }}
+                onMountError={(e) => {
+                    console.error('❌ [DEBUG] CameraView onMountError:', e);
+                    setError('摄像头加载失败，请检查模拟器/真机是否支持摄像头权限后重试');
+                }}
+            />
+            {/* 叠加层用绝对定位盖在相机上，避免 CameraView 不支持 children 的警告 */}
+            <View style={styles.overlay} pointerEvents="box-none">
+                <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
+                    <ThemedText style={styles.skipText}>跳过</ThemedText>
+                </TouchableOpacity>
 
-                    {/* Top Toast */}
-                    {currentQuestion && (
-                        <View style={styles.toastContainer}>
-                            <View style={styles.toast}>
-                                <ThemedText style={styles.toastText}>
-                                    {currentQuestion}
-                                </ThemedText>
-                                <ThemedText style={styles.progressText}>
-                                    {currentLayer}/3
-                                </ThemedText>
-                            </View>
+                {currentQuestion && (
+                    <View style={styles.toastContainer}>
+                        <View style={styles.toast}>
+                            <ThemedText style={styles.toastText}>
+                                {currentQuestion}
+                            </ThemedText>
+                            <ThemedText style={styles.progressText}>
+                                {currentLayer}/3
+                            </ThemedText>
                         </View>
-                    )}
+                    </View>
+                )}
 
-                    {/* Processing Indicator */}
-                    {isProcessing && (
-                        <View style={styles.processingContainer}>
-                            <ActivityIndicator size="large" color="#fff" />
-                            <ThemedText style={styles.processingText}>正在处理视频...</ThemedText>
-                        </View>
-                    )}
+                {isProcessing && (
+                    <View style={styles.processingContainer}>
+                        <ActivityIndicator size="large" color="#fff" />
+                        <ThemedText style={styles.processingText}>正在上传并处理视频...</ThemedText>
+                    </View>
+                )}
 
-                    {/* Bottom Crystal Ball */}
-                    {!isProcessing && (
-                        <View style={styles.bottomContainer}>
-                            <TouchableWithoutFeedback
-                                onPress={handlePress}
-                            >
-                                <View style={styles.crystalBallContainer}>
-                                    <Animated.View
-                                        style={[
-                                            styles.crystalBall,
-                                            {
-                                                transform: [{ scale: scaleAnim }],
-                                            },
-                                        ]}
-                                    >
-                                        <LinearGradient
-                                            colors={['rgba(255,255,255,0.8)', 'rgba(200,230,255,0.4)']}
-                                            style={styles.gradientBall}
-                                        />
-                                    </Animated.View>
-                                    {isRecording && <ThemedText style={styles.hintText}>点击结束回答</ThemedText>}
-                                </View>
-                            </TouchableWithoutFeedback>
+                {warning && (
+                    <View style={styles.warningContainer}>
+                        <ThemedText style={styles.warningText}>{warning}</ThemedText>
+                    </View>
+                )}
 
-                            {/* Listening Text */}
-                            {isRecording && (
+                {!isProcessing && (
+                    <View style={styles.bottomContainer}>
+                        <TouchableOpacity
+                            onPress={handlePress}
+                            activeOpacity={0.85}
+                            style={styles.crystalBallTouchable}
+                        >
+                            <View style={styles.crystalBallContainer}>
                                 <Animated.View
                                     style={[
-                                        styles.listeningContainer,
+                                        styles.crystalBall,
                                         {
-                                            transform: [{ translateY: bounceAnim }],
+                                            transform: [{ scale: scaleAnim }],
                                         },
                                     ]}
                                 >
-                                    <ThemedText style={styles.listeningText}>正在聆听...</ThemedText>
+                                    <LinearGradient
+                                        colors={['rgba(255,255,255,0.8)', 'rgba(200,230,255,0.4)']}
+                                        style={styles.gradientBall}
+                                    />
                                 </Animated.View>
-                            )}
-                        </View>
-                    )}
-                </View>
-            </CameraView>
+                                {isRecording && <ThemedText style={styles.hintText}>点击结束回答</ThemedText>}
+                            </View>
+                        </TouchableOpacity>
+
+                        {isRecording && (
+                            <Animated.View
+                                style={[
+                                    styles.listeningContainer,
+                                    {
+                                        transform: [{ translateY: bounceAnim }],
+                                    },
+                                ]}
+                            >
+                                <ThemedText style={styles.listeningText}>正在聆听...</ThemedText>
+                            </Animated.View>
+                        )}
+                    </View>
+                )}
+            </View>
 
             {/* Full screen white overlay for transition */}
             <Animated.View
@@ -574,10 +749,9 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     overlay: {
-        flex: 1,
+        ...StyleSheet.absoluteFillObject,
         justifyContent: 'space-between',
         paddingVertical: 60,
-        height: '100%',
     },
     toastContainer: {
         alignItems: 'center',
@@ -610,9 +784,35 @@ const styles = StyleSheet.create({
         fontSize: 16,
         marginTop: 15,
     },
+    warningContainer: {
+        position: 'absolute',
+        top: '50%',
+        left: 20,
+        right: 20,
+        backgroundColor: 'rgba(255, 152, 0, 0.9)',
+        paddingVertical: 15,
+        paddingHorizontal: 20,
+        borderRadius: 12,
+        alignItems: 'center',
+        zIndex: 50,
+    },
+    warningText: {
+        color: '#fff',
+        fontSize: 16,
+        textAlign: 'center',
+        fontWeight: '600',
+    },
     bottomContainer: {
         alignItems: 'center',
         marginBottom: 40,
+    },
+    crystalBallTouchable: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        minWidth: 160,
+        minHeight: 130,
+        paddingVertical: 15,
+        paddingHorizontal: 30,
     },
     crystalBallContainer: {
         alignItems: 'center',

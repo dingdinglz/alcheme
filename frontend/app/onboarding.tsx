@@ -2,6 +2,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
+import { authService } from '@/services/auth';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -17,26 +18,26 @@ import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 const STEPS = [
     {
         id: 'mood',
-        question: '现在的你，处于什么情绪中？',
+        question: '现在的你，最强烈的情绪是什么？',
         options: ['平静', '开心', '焦虑', '疲惫', '悲伤', '愤怒'],
         type: 'single',
     },
     {
         id: 'recent',
-        question: '最近心情还好吗？',
-        options: ['非常好', '还不错', '一般', '不太好', '很糟糕'],
+        question: '过去一周整体情绪波动模式如何？',
+        options: ['几乎平稳', '偶尔波动','频繁波动', '持续低落', '持续焦虑'],
         type: 'single',
     },
     {
         id: 'issues',
-        question: '哪些问题正在影响你？',
-        options: ['工作压力', '人际关系', '睡眠质量', '自我认同', '家庭琐事', '未来规划'],
+        question: '当前最困扰你的1-2个问题是？',
+        options: ['工作/学习压力', '人际冲突', '睡眠障碍', '自我否定', '未来迷茫', '社交回避'],
         type: 'multiple',
     },
     {
         id: 'goal',
         question: '希望在这里获得什么？',
-        options: ['解压放松', '缓解焦虑', '提升自信', '情绪管理', '自我探索'],
+        options: ['缓解当下情绪', '减少思维内耗', '改善人际关系', '提升行动力', '探索自我方向'],
         type: 'multiple',
     },
 ];
@@ -44,7 +45,7 @@ const STEPS = [
 export default function OnboardingScreen() {
     const [currentStepIndex, setCurrentStepIndex] = useState(0);
     const [answers, setAnswers] = useState<Record<string, any>>({});
-    const { completeOnboarding } = useApp();
+    const { completeOnboarding, token } = useApp();
     const router = useRouter();
     const colorScheme = useColorScheme();
     const isDark = colorScheme === 'dark';
@@ -67,11 +68,29 @@ export default function OnboardingScreen() {
         }
     };
 
-    const goNext = () => {
+    const goNext = async () => {
         if (currentStepIndex < STEPS.length - 1) {
             setCurrentStepIndex(currentStepIndex + 1);
         } else {
-            completeOnboarding();
+            // 将首次档案写入用户 memory
+            const mood = answers['mood'];
+            const recent = answers['recent'];
+            const issues = answers['issues'];
+            const goal = answers['goal'];
+            const parts: string[] = ['【首次档案】'];
+            if (mood) parts.push(`当前情绪：${Array.isArray(mood) ? mood.join('、') : mood}`);
+            if (recent) parts.push(`最近心情：${Array.isArray(recent) ? recent.join('、') : recent}`);
+            if (issues?.length) parts.push(`正在影响的问题：${Array.isArray(issues) ? issues.join('、') : issues}`);
+            if (goal?.length) parts.push(`希望获得：${Array.isArray(goal) ? goal.join('、') : goal}`);
+            const memoryText = parts.join('；');
+            if (token && memoryText.length > 2) {
+                try {
+                    await authService.updateProfile(token, { memory: memoryText });
+                } catch (_) {
+                    // 忽略失败，不影响进入引导
+                }
+            }
+            await completeOnboarding();
             router.replace('/guide');
         }
     };
