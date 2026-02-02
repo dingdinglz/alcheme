@@ -1,0 +1,72 @@
+# Git 相关
+.git
+.gitignore
+.gitattributes
+
+# 文档
+*.md
+docs/
+README.md
+
+# 前端文件（后端不需要）
+frontend/
+node_modules/
+
+# Python 相关
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 日志和临时文件
+*.log
+*.tmp
+temp/
+backend/temp/
+
+# 本地配置和数据
+backend/config.yml
+backend/memory/
+backend/__pycache__/
+
+# 测试文件
+test/
+tests/
+*.test.py
+*_test.py
+
+# 其他
+.DS_Store
+.env
+.env.local
+.claude/
+
+# 上传脚本（不需要在容器中）
+backend/upload_*.py
+backend/batch_upload_*.py
+backend/上传说明.md
+
+# Windows 相关
+Scripts/
+Lib/
+Include/
+*.exe
+
+# 模型文件（如果太大，可以考虑不包含或使用外部存储）
+# backend/weights/
+
