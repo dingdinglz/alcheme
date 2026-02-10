@@ -6,6 +6,8 @@ export interface User {
     phone: string;
     nickname: string;
     memory?: string | null;
+    has_onboarded?: boolean;
+    has_seen_guide?: boolean;
     created_at?: string | null;
 }
 
@@ -36,6 +38,8 @@ export interface LoginResponse {
         user_id: number;
         phone: string;
         nickname: string;
+        has_onboarded?: boolean;
+        has_seen_guide?: boolean;
     };
 }
 
@@ -45,6 +49,8 @@ export interface ProfileResponse {
     phone: string;
     nickname: string;
     memory?: string | null;
+    has_onboarded?: boolean;
+    has_seen_guide?: boolean;
     created_at?: string | null;
 }
 
@@ -52,6 +58,9 @@ export interface ProfileResponse {
 export interface UpdateProfileRequest {
     nickname?: string;
     password?: string;
+    memory?: string;
+    has_onboarded?: boolean;
+    has_seen_guide?: boolean;
 }
 
 // 更新用户信息响应

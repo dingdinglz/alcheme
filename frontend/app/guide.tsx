@@ -1,6 +1,7 @@
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/theme';
+import { useApp } from '@/context/AppContext';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -78,14 +79,15 @@ const Sparkle = ({ style, delay = 0, size = 16 }: { style?: any, delay?: number,
 
 export default function GuideScreen() {
     const router = useRouter();
+    const { markGuideSeen } = useApp();
     const colorScheme = useColorScheme();
     const theme = Colors[colorScheme ?? 'light'];
     const isDark = colorScheme === 'dark';
 
-    // 存储每个Item的布局信息 (y坐标)
     const [itemsLayout, setItemsLayout] = useState<Record<number, { y: number }>>({});
 
-    const handleStart = () => {
+    const handleStart = async () => {
+        await markGuideSeen();
         router.replace('/video-session');
     };
 

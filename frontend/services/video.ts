@@ -20,6 +20,17 @@ export interface TranscriptionResponse {
     emotion: string;
 }
 
+// 一次上传处理结果（转录 + 语音情绪 + 面部情绪）
+export interface ProcessVideoResponse {
+    transcription: string;
+    voice_emotion: string;
+    face_emotion: {
+        overall_emotions?: Record<string, number>;
+        total_detections?: number;
+        [key: string]: unknown;
+    } | null;
+}
+
 // 视频情绪分析响应
 export interface EmotionAnalysisResponse {
     emotion_stats: {
@@ -47,26 +58,34 @@ class VideoService {
 
     /**
      * 获取后续引导问题（第二层或第三层）
+     * @param faceEmotion 本段视频面部情绪统计（emotion_stats），用于生成更贴合的追问
+     * @param voiceEmotion 本段语音情绪标签，用于生成更贴合的追问
      */
     async getFollowUpQuestion(
         previousQuestion: string,
         userResponse: string,
         questionLayer: number,
-        token: string
+        token: string,
+        faceEmotion?: { overall_emotions?: Record<string, number>; [key: string]: unknown } | null,
+        voiceEmotion?: string | null
     ): Promise<ApiResponse<FollowUpQuestionResponse>> {
+        const body: Record<string, unknown> = {
+            previous_question: previousQuestion,
+            user_response: userResponse,
+            question_layer: questionLayer,
+        };
+        if (faceEmotion != null) body.face_emotion = faceEmotion;
+        if (voiceEmotion != null && voiceEmotion !== '') body.voice_emotion = voiceEmotion;
         return apiService.post<ApiResponse<FollowUpQuestionResponse>>(
             '/api/v1/guide/follow-up',
-            {
-                previous_question: previousQuestion,
-                user_response: userResponse,
-                question_layer: questionLayer,
-            },
+            body,
             token
         );
     }
 
     /**
      * 上传视频并转录为文字，返回转录文本和语音情绪
+     * 注意：视频转录包含多个步骤（上传、提取音频、转录），可能需要较长时间
      */
     async transcribeVideo(videoUri: string, token: string): Promise<ApiResponse<TranscriptionResponse>> {
         const file = {
@@ -75,11 +94,31 @@ class VideoService {
             name: `recording_${Date.now()}.mp4`,
         };
 
+        // 视频转录设置180秒超时（包含上传、音频提取、转录等步骤）
         return apiService.uploadFile<ApiResponse<TranscriptionResponse>>(
             '/api/v1/video/transcribe',
             file,
             'video',
-            token
+            token,
+            180000 // 3分钟超时
+        );
+    }
+
+    /**
+     * 一次上传：转录 + 面部情绪（推荐）
+     */
+    async processVideo(videoUri: string, token: string): Promise<ApiResponse<ProcessVideoResponse>> {
+        const file = {
+            uri: videoUri,
+            type: 'video/mp4',
+            name: `recording_${Date.now()}.mp4`,
+        };
+        return apiService.uploadFile<ApiResponse<ProcessVideoResponse>>(
+            '/api/v1/video/process',
+            file,
+            'video',
+            token,
+            180000 // 3分钟超时
         );
     }
 

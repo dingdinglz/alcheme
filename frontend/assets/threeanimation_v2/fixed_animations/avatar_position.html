@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>微信头像位置关系示例</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #000;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px;
+            color: #fff;
+        }
+        h1 { font-size: 18px; margin-bottom: 30px; color: #888; }
+        
+        /* 头像容器 - 相对定位 */
+        .avatar-wrapper {
+            position: relative;
+            width: 44px;
+            height: 44px;
+        }
+        
+        /* 圆形灰色头像 */
+        .avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            overflow: hidden;
+        }
+        
+        .avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        /* 微信角标 - 绝对定位在右下角 */
+        .wechat-badge {
+            position: absolute;
+            bottom: -4px;      /* 向下偏移4px */
+            right: -4px;       /* 向右偏移4px */
+            width: 18px;
+            height: 18px;
+            border-radius: 4px;
+            overflow: hidden;
+            /* 边框与背景色一致，形成"嵌入"效果 */
+            border: 2px solid rgba(30, 30, 30, 0.95);
+        }
+        
+        .wechat-badge img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        /* 完整来电卡片示例 */
+        .call-card {
+            margin-top: 40px;
+            width: 360px;
+            background: rgba(30, 30, 30, 0.95);
+            backdrop-filter: blur(20px);
+            border-radius: 28px;
+            padding: 16px;
+        }
+        
+        .call-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        
+        .call-text {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        
+        .caller-name {
+            font-size: 16px;
+            font-weight: 600;
+            color: white;
+        }
+        
+        .call-type {
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.5);
+        }
+        
+        .button-row {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .btn {
+            flex: 1;
+            height: 44px;
+            border-radius: 22px;
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-size: 15px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        
+        .btn-decline {
+            background: #FF3B30;
+            color: white;
+        }
+        
+        .btn-accept {
+            background: #007AFF;
+            color: white;
+        }
+        
+        /* 代码说明 */
+        .code-section {
+            margin-top: 40px;
+            width: 100%;
+            max-width: 600px;
+        }
+        
+        .code-title {
+            font-size: 14px;
+            color: #888;
+            margin-bottom: 10px;
+        }
+        
+        pre {
+            background: #1a1a1a;
+            padding: 15px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        
+        code {
+            color: #4ade80;
+        }
+    </style>
+</head>
+<body>
+    <h1>微信头像位置关系</h1>
+    
+    <!-- 单独头像示例 -->
+    <div class="avatar-wrapper">
+        <div class="avatar">
+            <img src="../dynamic_island_call/wechat_avatar.png" alt="avatar">
+        </div>
+        <div class="wechat-badge">
+            <img src="../dynamic_island_call/wechat_badge.png" alt="wechat">
+        </div>
+    </div>
+    
+    <!-- 完整来电卡片 -->
+    <div class="call-card">
+        <div class="call-info">
+            <div class="avatar-wrapper">
+                <div class="avatar">
+                    <img src="../dynamic_island_call/wechat_avatar.png" alt="avatar">
+                </div>
+                <div class="wechat-badge">
+                    <img src="../dynamic_island_call/wechat_badge.png" alt="wechat">
+                </div>
+            </div>
+            <div class="call-text">
+                <div class="caller-name">义父邀请你视频通话</div>
+                <div class="call-type">微信视频</div>
+            </div>
+        </div>
+        <div class="button-row">
+            <button class="btn btn-decline">
+                <span>✕</span> 拒绝
+            </button>
+            <button class="btn btn-accept">
+                <span>✓</span> 接受
+            </button>
+        </div>
+    </div>
+    
+    <!-- 代码说明 -->
+    <div class="code-section">
+        <div class="code-title">位置关系代码（CSS）</div>
+        <pre><code>/* 头像容器 - 相对定位 */
+.avatar-wrapper {
+    position: relative;
+    width: 44px;
+    height: 44px;
+}
+
+/* 圆形灰色头像 */
+.avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    overflow: hidden;
+}
+
+/* 微信角标 - 绝对定位在右下角 */
+.wechat-badge {
+    position: absolute;
+    bottom: -4px;    /* 向下偏移4px */
+    right: -4px;     /* 向右偏移4px */
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    overflow: hidden;
+    /* 边框与背景色一致 */
+    border: 2px solid rgba(30, 30, 30, 0.95);
+}</code></pre>
+    </div>
+    
+    <div class="code-section">
+        <div class="code-title">React Native 版本</div>
+        <pre><code>&lt;View style={{ position: 'relative', width: 44, height: 44 }}&gt;
+    {/* 圆形灰色头像 */}
+    &lt;Image 
+        source={require('./wechat_avatar.png')}
+        style={{ width: 44, height: 44, borderRadius: 22 }}
+    /&gt;
+    {/* 微信角标 - 右下角 */}
+    &lt;Image 
+        source={require('./wechat_badge.png')}
+        style={{
+            position: 'absolute',
+            bottom: -4,
+            right: -4,
+            width: 18,
+            height: 18,
+            borderRadius: 4,
+            borderWidth: 2,
+            borderColor: 'rgba(30, 30, 30, 0.95)'
+        }}
+    /&gt;
+&lt;/View&gt;</code></pre>
+    </div>
+</body>
+</html>

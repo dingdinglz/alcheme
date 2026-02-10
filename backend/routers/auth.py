@@ -126,7 +126,9 @@ async def login(
                 "user": {
                     "user_id": user.id,
                     "phone": user.phone,
-                    "nickname": user.nickname
+                    "nickname": user.nickname,
+                    "has_onboarded": getattr(user, "has_onboarded", False),
+                    "has_seen_guide": getattr(user, "has_seen_guide", False),
                 }
             }
         )
@@ -162,6 +164,8 @@ async def get_profile(
                 "phone": current_user.phone,
                 "nickname": current_user.nickname,
                 "memory": current_user.memory,
+                "has_onboarded": getattr(current_user, "has_onboarded", False),
+                "has_seen_guide": getattr(current_user, "has_seen_guide", False),
                 "created_at": current_user.created_at.isoformat() if current_user.created_at else None
             }
         )
@@ -192,7 +196,8 @@ async def update_profile(
     """
     try:
         # 检查是否有内容需要更新
-        if request.nickname is None and request.password is None:
+        if (request.nickname is None and request.password is None and request.memory is None
+                and request.has_onboarded is None and request.has_seen_guide is None):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="请至少提供一个需要更新的字段"
@@ -203,7 +208,10 @@ async def update_profile(
             db=db,
             user=current_user,
             nickname=request.nickname,
-            password=request.password
+            password=request.password,
+            memory=request.memory,
+            has_onboarded=request.has_onboarded,
+            has_seen_guide=request.has_seen_guide,
         )
         
         logger.info(f"用户信息更新成功: {updated_user.phone}")
@@ -214,7 +222,10 @@ async def update_profile(
             data={
                 "user_id": updated_user.id,
                 "phone": updated_user.phone,
-                "nickname": updated_user.nickname
+                "nickname": updated_user.nickname,
+                "memory": updated_user.memory,
+                "has_onboarded": getattr(updated_user, "has_onboarded", False),
+                "has_seen_guide": getattr(updated_user, "has_seen_guide", False),
             }
         )
         

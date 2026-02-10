@@ -2,12 +2,12 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Colors } from '@/constants/theme';
 import { useApp } from '@/context/AppContext';
-import { suggestionService } from '@/services/suggestion';
+import { memoryService } from '@/services/memory';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Dimensions, ScrollView, StyleSheet, TouchableOpacity, useColorScheme, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Dimensions, ScrollView, StyleSheet, TouchableOpacity, useColorScheme, View } from 'react-native';
 import Animated, { FadeInDown, FadeInUp, Layout } from 'react-native-reanimated';
 
 interface ConversationRecord {
@@ -16,14 +16,26 @@ interface ConversationRecord {
     layer: number;
     voiceEmotion: string;
     faceEmotion: {
-        emotion_stats: {
-            overall_emotions: {
-                angry: number,
-                disgust: number, fear: number, happy: number, neutral: number, sad: number, surprise: number
-            },
-            total_detections: number
-        }
-    };
+        overall_emotions?: Record<string, number>;
+        total_detections?: number;
+        // 兼容旧结构：{ emotion_stats: { overall_emotions: ... } }
+        emotion_stats?: {
+            overall_emotions?: Record<string, number>;
+            total_detections?: number;
+        };
+        [key: string]: unknown;
+    } | null;
+    faceEmotionMeta?: {
+        total_frames?: number;
+        fps?: number;
+        duration?: number;
+        processed_frames?: number;
+        total_detections?: number;
+        unique_emotions?: number;
+        sample_every_n_frames?: number;
+        confidence_threshold?: number;
+        [key: string]: unknown;
+    } | null;
 }
 
 const EMOTION_MAP: Record<string, string> = {
@@ -56,12 +68,13 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 
 export default function VideoResultScreen() {
     const router = useRouter();
-    const { completeDailySession, token } = useApp();
+    const { token, loadUserProfile } = useApp();
     const params = useLocalSearchParams();
     const colorScheme = useColorScheme();
     const isDark = colorScheme === 'dark';
     const theme = Colors[colorScheme ?? 'light'];
-    const [generating, setGenerating] = useState(false);
+    const [generating] = useState(false);
+    const dailyMemorySavedRef = useRef(false);
 
     let conversationHistory: ConversationRecord[] = [];
     try {
@@ -72,9 +85,44 @@ export default function VideoResultScreen() {
         console.error('Failed to parse history:', e);
     }
 
-    const handleComplete = () => {
-        completeDailySession();
-        router.replace('/(tabs)');
+    // 每次完成三轮会话后，把当日摘要写入后端 users.memory（长期记忆）
+    useEffect(() => {
+        if (!token) return;
+        if (dailyMemorySavedRef.current) return;
+        if (!conversationHistory || conversationHistory.length === 0) return;
+
+        dailyMemorySavedRef.current = true;
+
+        const turns = conversationHistory.map((r) => ({
+            question: r.question,
+            answer: r.answer,
+            layer: r.layer,
+            voice_emotion: r.voiceEmotion || null,
+        }));
+
+        (async () => {
+            try {
+                const res = await memoryService.createDailySessionMemory(turns, token);
+                if (!res?.success) {
+                    console.warn('createDailySessionMemory failed:', res);
+                    return;
+                }
+                // 刷新一次 profile，把最新 memory 同步到前端缓存（失败也不影响主流程）
+                try {
+                    await loadUserProfile();
+                } catch (_) {}
+            } catch (e) {
+                console.warn('createDailySessionMemory error:', e);
+            }
+        })();
+    }, [token, params.history]);
+
+    const handleGoToLimitedJournal = () => {
+        // 进入“限定日记”页：沿用当前会话 history 作为输入
+        router.push({
+            pathname: '/limited-journal',
+            params: { history: params.history as string },
+        });
     };
 
     const calculateOverallMood = (history: ConversationRecord[]): 'good' | 'mid' | 'bad' => {
@@ -84,8 +132,10 @@ export default function VideoResultScreen() {
 
         history.forEach(record => {
             // 统计面部情绪
-            if (record.faceEmotion?.emotion_stats?.overall_emotions) {
-                const stats = record.faceEmotion.emotion_stats.overall_emotions;
+            const stats =
+                record.faceEmotion?.overall_emotions ||
+                record.faceEmotion?.emotion_stats?.overall_emotions;
+            if (stats) {
                 goodScore += (stats.happy || 0) + (stats.surprise || 0);
                 midScore += (stats.neutral || 0);
                 badScore += (stats.angry || 0) + (stats.disgust || 0) + (stats.fear || 0) + (stats.sad || 0);
@@ -98,79 +148,7 @@ export default function VideoResultScreen() {
         return 'mid';
     };
 
-    const handleGetSuggestion = async () => {
-        if (generating) return;
-
-        try {
-            setGenerating(true);
-
-            // 1. 拼接 transcription
-            const transcription = conversationHistory
-                .map(r => `问题：${r.question}\n回答:${r.answer}`)
-                .join('\n');
-
-            // 2. 收集 emotion_tags
-            const emotionSet = new Set<string>();
-            conversationHistory.forEach(r => {
-                // 添加语音情绪
-                if (r.voiceEmotion && EMOTION_MAP[r.voiceEmotion]) {
-                    emotionSet.add(EMOTION_MAP[r.voiceEmotion]);
-                }
-
-                // 添加面部情绪（取占比最高的一个）
-                if (r.faceEmotion?.emotion_stats?.overall_emotions) {
-                    const emotions = r.faceEmotion.emotion_stats.overall_emotions;
-                    let maxEmotion = '';
-                    let maxCount = -1;
-
-                    Object.entries(emotions).forEach(([emo, count]) => {
-                        if ((count as number) > maxCount) {
-                            maxCount = count as number;
-                            maxEmotion = emo;
-                        }
-                    });
-
-                    if (maxEmotion && EMOTION_MAP[maxEmotion]) {
-                        emotionSet.add(EMOTION_MAP[maxEmotion]);
-                    }
-                }
-            });
-
-            const emotionTags = Array.from(emotionSet);
-
-            console.log('Requesting suggestion with:', { transcription: transcription.substring(0, 50) + '...', emotionTags });
-
-            if (!token) {
-                Alert.alert('错误', '用户未登录');
-                return;
-            }
-
-            // 3. 调用接口
-            const response = await suggestionService.generateSuggestion(transcription, emotionTags, token);
-
-            if (response.success) {
-                // 计算整体心情
-                const moodType = calculateOverallMood(conversationHistory);
-
-                // 4. 跳转到建议页面
-                router.push({
-                    pathname: '/suggestion-result',
-                    params: {
-                        data: JSON.stringify(response.data),
-                        moodType
-                    }
-                });
-            } else {
-                Alert.alert('提示', response.message || '生成建议失败');
-            }
-
-        } catch (error) {
-            console.error('Generate suggestion error:', error);
-            Alert.alert('错误', error instanceof Error ? error.message : '生成建议时发生错误');
-        } finally {
-            setGenerating(false);
-        }
-    };
+    // 已改为“限定日记”流程：建议生成入口移动到 /limited-journal 页面
 
     const getPercentage = (count: number, total: number) => {
         if (!total || total === 0) return 0;
@@ -251,11 +229,31 @@ export default function VideoResultScreen() {
                             <View style={styles.faceSection}>
                                 <ThemedText style={styles.sectionTitle}>面部情绪统计</ThemedText>
                                 <View style={styles.emotionList}>
-                                    {record.faceEmotion?.emotion_stats?.overall_emotions &&
-                                        Object.entries(record.faceEmotion.emotion_stats.overall_emotions)
+                                    {(() => {
+                                        // 兼容两种结构：
+                                        // 1) 新接口 /video/process: faceEmotion = { overall_emotions, total_detections }
+                                        // 2) 旧接口 /video/emotion: faceEmotion = { emotion_stats: { overall_emotions, total_detections } }
+                                        const overall =
+                                            record.faceEmotion?.overall_emotions ||
+                                            record.faceEmotion?.emotion_stats?.overall_emotions ||
+                                            null;
+                                        const total =
+                                            record.faceEmotion?.total_detections ??
+                                            record.faceEmotion?.emotion_stats?.total_detections ??
+                                            0;
+
+                                        const entries = overall ? Object.entries(overall) : [];
+                                        if (!entries.length || !total) {
+                                            return (
+                                                <ThemedText style={styles.emptyEmotionText}>
+                                                    暂无面部情绪数据（可能未检测到人脸/光线不足/未正对镜头）。
+                                                </ThemedText>
+                                            );
+                                        }
+
+                                        return entries
                                             .sort(([, a], [, b]) => (b as number) - (a as number)) // Sort by count desc
                                             .map(([emotion, count]) => {
-                                                const total = record.faceEmotion.emotion_stats.total_detections;
                                                 const percentage = getPercentage(count as number, total);
 
                                                 return (
@@ -279,8 +277,8 @@ export default function VideoResultScreen() {
                                                         </View>
                                                     </View>
                                                 );
-                                            })
-                                    }
+                                            });
+                                    })()}
                                 </View>
                             </View>
                         </View>
@@ -290,31 +288,10 @@ export default function VideoResultScreen() {
 
             <View style={[styles.footer, { backgroundColor: isDark ? '#151718' : '#ffffff', borderTopColor: isDark ? '#2C2C2E' : '#f0f0f0' }]}>
                 <TouchableOpacity
-                    style={[styles.suggestionButton, { marginBottom: 12 }]}
-                    onPress={handleGetSuggestion}
+                    style={styles.completeButton}
+                    onPress={handleGoToLimitedJournal}
                     activeOpacity={0.8}
                     disabled={generating}
-                >
-                    <LinearGradient
-                        colors={['#4A90E2', '#357ABD']}
-                        style={StyleSheet.absoluteFill}
-                        start={{ x: 0, y: 0.5 }}
-                        end={{ x: 1, y: 0.5 }}
-                    />
-                    {generating ? (
-                        <ActivityIndicator color="#fff" />
-                    ) : (
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <Ionicons name="sparkles" size={20} color="#fff" style={{ marginRight: 8 }} />
-                            <ThemedText style={styles.completeButtonText}>获取建议</ThemedText>
-                        </View>
-                    )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    style={styles.completeButton}
-                    onPress={handleComplete}
-                    activeOpacity={0.8}
                 >
                     <LinearGradient
                         colors={['#000000', '#c89116']}
@@ -323,7 +300,14 @@ export default function VideoResultScreen() {
                         end={{ x: 1, y: 0.5 }}
                         locations={[0, 0.75]}
                     />
-                    <ThemedText style={styles.completeButtonText}>完成对话</ThemedText>
+                    {generating ? (
+                        <ActivityIndicator color="#fff" />
+                    ) : (
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <Ionicons name="book-outline" size={20} color="#fff" style={{ marginRight: 8 }} />
+                            <ThemedText style={styles.completeButtonText}>限定日记</ThemedText>
+                        </View>
+                    )}
                 </TouchableOpacity>
             </View>
         </ThemedView>
@@ -472,8 +456,19 @@ const styles = StyleSheet.create({
     faceSection: {
         width: '100%',
     },
+    faceMetaText: {
+        fontSize: 12,
+        opacity: 0.6,
+        marginTop: -6,
+        marginBottom: 10,
+    },
     emotionList: {
         gap: 12,
+    },
+    emptyEmotionText: {
+        fontSize: 13,
+        opacity: 0.65,
+        lineHeight: 18,
     },
     emotionRow: {
         marginBottom: 4,

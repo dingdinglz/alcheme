@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>石头转化绿芽动画 - iOS App 预览</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+            background: linear-gradient(180deg, #0d1117 0%, #161b22 50%, #21262d 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: white;
+            overflow-x: hidden;
+        }
+        
+        h1 {
+            margin-bottom: 5px;
+            text-align: center;
+            font-size: 22px;
+            font-weight: 700;
+            background: linear-gradient(90deg, #ffd700, #ffed4e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .subtitle {
+            color: #8b949e;
+            margin-bottom: 15px;
+            font-size: 13px;
+        }
+        
+        .main-stage {
+            background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 24px;
+            padding: 20px;
+            margin-bottom: 15px;
+            width: 100%;
+            max-width: 380px;
+            min-height: 420px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .stage-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .stage-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #ffd700;
+        }
+        
+        .stage-number {
+            background: rgba(255,215,0,0.2);
+            color: #ffd700;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .animation-canvas {
+            position: relative;
+            width: 100%;
+            height: 320px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        /* 石头 */
+        .stone-egg {
+            width: 140px;
+            height: 180px;
+            background: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 180"><ellipse cx="70" cy="90" rx="65" ry="85" fill="%236b7c93"/><ellipse cx="70" cy="90" rx="60" ry="80" fill="%237a8ba8"/><path d="M30 60 Q45 45 60 65 Q80 50 100 75 Q115 60 125 80" stroke="%23a8c5e8" stroke-width="2" fill="none" opacity="0.7"/><path d="M25 100 Q40 85 55 105 Q75 90 95 115 Q110 100 120 120" stroke="%23a8c5e8" stroke-width="2" fill="none" opacity="0.7"/><path d="M35 140 Q50 125 65 145 Q85 130 105 150" stroke="%23a8c5e8" stroke-width="2" fill="none" opacity="0.7"/></svg>') no-repeat center;
+            background-size: contain;
+            position: relative;
+            transition: all 0.3s;
+        }
+        
+        .stone-egg.cracking {
+            animation: stoneCrack 0.4s ease-out;
+        }
+        
+        @keyframes stoneCrack {
+            0%, 100% { transform: scale(1); filter: brightness(1); }
+            25% { transform: scale(0.98); filter: brightness(1.3); }
+            50% { transform: scale(0.95); filter: brightness(1.5); }
+            75% { transform: scale(0.98); filter: brightness(1.2); }
+        }
+        
+        /* 锤子 */
+        .hammer-img {
+            width: 100px;
+            height: 140px;
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%) rotate(-30deg);
+            background: url('hammer.png') no-repeat center;
+            background-size: contain;
+            transition: all 0.3s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            z-index: 10;
+        }
+        
+        .hammer-img.striking {
+            animation: hammerStrike 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        
+        @keyframes hammerStrike {
+            0% { transform: translateX(-50%) rotate(-30deg) translateY(0); }
+            50% { transform: translateX(-50%) rotate(0deg) translateY(120px); }
+            100% { transform: translateX(-50%) rotate(-30deg) translateY(0); }
+        }
+        
+        /* 震动效果 */
+        .shake-screen {
+            animation: screenShake 0.4s ease-in-out;
+        }
+        
+        @keyframes screenShake {
+            0%, 100% { transform: translateX(0); }
+            10% { transform: translateX(-8px) translateY(4px); }
+            20% { transform: translateX(8px) translateY(-4px); }
+            30% { transform: translateX(-6px) translateY(3px); }
+            40% { transform: translateX(6px) translateY(-3px); }
+            50% { transform: translateX(-4px) translateY(2px); }
+            60% { transform: translateX(4px) translateY(-2px); }
+            70% { transform: translateX(-2px) translateY(1px); }
+            80% { transform: translateX(2px) translateY(-1px); }
+            90% { transform: translateX(-1px); }
+        }
+        
+        /* 碎片 */
+        .fragment-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        
+        .fragment {
+            position: absolute;
+            width: 25px;
+            height: 25px;
+            background: linear-gradient(145deg, #6b7c93, #4a5568);
+            border-radius: 40% 60% 70% 30%;
+            opacity: 0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+        
+        .fragment.falling {
+            animation: fragmentFall 1s cubic-bezier(0.55, 0.055, 0.675, 0.19) forwards;
+        }
+        
+        @keyframes fragmentFall {
+            0% { 
+                opacity: 1; 
+                transform: translateY(0) rotate(0deg) scale(1); 
+            }
+            60% {
+                opacity: 1;
+            }
+            100% { 
+                opacity: 1; 
+                transform: translateY(200px) rotate(720deg) scale(0.8); 
+            }
+        }
+        
+        /* 柜子 */
+        .cabinet-img {
+            width: 130px;
+            height: 110px;
+            position: absolute;
+            bottom: 20px;
+            right: 10px;
+            background: url('cabinet.png') no-repeat center;
+            background-size: contain;
+        }
+        
+        /* 熔炉 */
+        .furnace-img {
+            width: 160px;
+            height: 140px;
+            background: url('furnace.png') no-repeat center;
+            background-size: contain;
+            position: relative;
+        }
+        
+        .furnace-img::after {
+            content: '';
+            position: absolute;
+            bottom: 25px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 40px;
+            background: radial-gradient(ellipse, #ff6b35 0%, #f7931e 40%, transparent 70%);
+            animation: fireFlicker 0.3s ease-in-out infinite alternate;
+            border-radius: 50%;
+        }
+        
+        @keyframes fireFlicker {
+            0% { transform: translateX(-50%) scale(1); opacity: 0.8; }
+            100% { transform: translateX(-50%) scale(1.15); opacity: 1; }
+        }
+        
+        /* 双手 */
+        .hands-img {
+            width: 120px;
+            height: 100px;
+            position: absolute;
+            bottom: 80px;
+            background: url('hands_holding.png') no-repeat center;
+            background-size: contain;
+        }
+        
+        .hands-img.moving {
+            animation: handsMove 2s ease-in-out;
+        }
+        
+        @keyframes handsMove {
+            0% { transform: translateX(-100px); opacity: 0; }
+            20% { opacity: 1; }
+            50% { transform: translateX(0); }
+            80% { opacity: 1; }
+            100% { transform: translateX(-100px); opacity: 0; }
+        }
+        
+        /* 瓶子 */
+        .bottle-wrapper {
+            position: relative;
+            width: 160px;
+            height: 240px;
+        }
+        
+        .bottle-img {
+            width: 100%;
+            height: 100%;
+            background: url('bottle_closed.png') no-repeat center;
+            background-size: contain;
+            transition: all 0.5s;
+        }
+        
+        .bottle-img.open {
+            background: url('bottle_open_empty.png') no-repeat center;
+            background-size: contain;
+        }
+        
+        .bottle-img.with-ash {
+            background: url('bottle_open_with_ash.png') no-repeat center;
+            background-size: contain;
+        }
+        
+        /* 盖子 */
+        .bottle-lid-img {
+            width: 60px;
+            height: 50px;
+            position: absolute;
+            top: -10px;
+            right: -20px;
+            background: url('bottle_lid.png') no-repeat center;
+            background-size: contain;
+            transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            opacity: 0;
+        }
+        
+        .bottle-lid-img.visible {
+            opacity: 1;
+        }
+        
+        .bottle-lid-img.opening {
+            animation: lidOpen 0.8s cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards;
+        }
+        
+        @keyframes lidOpen {
+            0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+            100% { transform: translate(50px, -30px) rotate(45deg); opacity: 1; }
+        }
+        
+        .bottle-lid-img.closing {
+            animation: lidClose 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards;
+        }
+        
+        @keyframes lidClose {
+            0% { transform: translate(50px, -30px) rotate(45deg); opacity: 1; }
+            100% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+        }
+        
+        /* 灰烬倒入 */
+        .ash-pouring {
+            position: absolute;
+            top: -50px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 60px;
+            background: url('ash_pile.png') no-repeat center;
+            background-size: contain;
+            opacity: 0;
+        }
+        
+        .ash-pouring.pouring {
+            animation: ashPour 1.5s ease-in-out forwards;
+        }
+        
+        @keyframes ashPour {
+            0% { opacity: 0; transform: translateX(-50%) translateY(-30px) scale(0.5); }
+            20% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+            80% { opacity: 1; transform: translateX(-50%) translateY(80px) scale(0.3); }
+            100% { opacity: 0; transform: translateX(-50%) translateY(100px) scale(0.1); }
+        }
+        
+        /* 绿芽生长 */
+        .sprout-container {
+            position: absolute;
+            bottom: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 0;
+            transition: all 0.3s;
+            overflow: visible;
+        }
+        
+        .sprout-container.growing {
+            animation: sproutGrow 3s ease-out forwards;
+        }
+        
+        @keyframes sproutGrow {
+            0% { height: 0; }
+            100% { height: 100px; }
+        }
+        
+        .sprout-img {
+            width: 100%;
+            height: 100%;
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: bottom center;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        .sprout-img.stage-1 { background-image: url('sprout_01.png'); }
+        .sprout-img.stage-2 { background-image: url('sprout_02.png'); }
+        .sprout-img.stage-3 { background-image: url('sprout_03.png'); }
+        .sprout-img.stage-4 { background-image: url('sprout_04.png'); }
+        .sprout-img.stage-5 { background-image: url('sprout_05.png'); }
+        
+        .sprout-img.visible {
+            opacity: 1;
+        }
+        
+        /* 辉光效果 */
+        .magic-glow {
+            animation: magicGlow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes magicGlow {
+            0% { filter: drop-shadow(0 0 10px rgba(100,255,100,0.3)); }
+            100% { filter: drop-shadow(0 0 30px rgba(100,255,100,0.7)) drop-shadow(0 0 50px rgba(100,255,100,0.4)); }
+        }
+        
+        /* 粒子效果 */
+        .magic-particle {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            background: radial-gradient(circle, #ffd700 0%, transparent 70%);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        
+        /* 进度条 */
+        .progress-section {
+            width: 100%;
+            max-width: 380px;
+            margin-bottom: 15px;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2, #f093fb);
+            border-radius: 4px;
+            transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            width: 0%;
+        }
+        
+        .step-dots {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+        }
+        
+        .step-dot {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 11px;
+            color: #8b949e;
+            transition: all 0.3s;
+        }
+        
+        .step-dot .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.2);
+            margin-bottom: 5px;
+            transition: all 0.3s;
+        }
+        
+        .step-dot.active {
+            color: #ffd700;
+        }
+        
+        .step-dot.active .dot {
+            background: #ffd700;
+            box-shadow: 0 0 10px rgba(255,215,0,0.5);
+        }
+        
+        .step-dot.completed .dot {
+            background: #238636;
+        }
+        
+        /* 控制按钮 */
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: 100%;
+            max-width: 380px;
+        }
+        
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 12px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-weight: 600;
+            flex: 1;
+            min-width: 100px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(145deg, #667eea, #764ba2);
+            color: white;
+            flex: 2;
+        }
+        
+        .btn-secondary {
+            background: rgba(255,255,255,0.08);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.15);
+        }
+        
+        .btn-step {
+            background: rgba(255,215,0,0.1);
+            color: #ffd700;
+            border: 1px solid rgba(255,215,0,0.3);
+            font-size: 12px;
+            padding: 8px 12px;
+            min-width: auto;
+        }
+        
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.3);
+        }
+        
+        button:active:not(:disabled) {
+            transform: translateY(0);
+        }
+        
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .step-buttons {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 10px;
+            width: 100%;
+        }
+        
+        /* 音效波纹 */
+        .sound-wave {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(255,215,0,0.6);
+            border-radius: 50%;
+            opacity: 0;
+            pointer-events: none;
+        }
+        
+        .sound-wave.active {
+            animation: soundWaveExpand 0.6s ease-out forwards;
+        }
+        
+        @keyframes soundWaveExpand {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(3); opacity: 0; }
+        }
+        
+        /* 完成效果 */
+        .completion-effect {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 60px;
+            opacity: 0;
+        }
+        
+        .completion-effect.show {
+            animation: completionPop 1s ease-out forwards;
+        }
+        
+        @keyframes completionPop {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+            50% { transform: translate(-50%, -50%) scale(1.2); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+    <h1>🪨 石头转化绿芽 🌱</h1>
+    <p class="subtitle">iOS App 动画效果预览</p>
+    
+    <div class="main-stage" id="mainStage">
+        <div class="stage-header">
+            <span class="stage-title" id="stageTitle">准备开始</span>
+            <span class="stage-number" id="stageNumber">0/5</span>
+        </div>
+        
+        <div class="animation-canvas" id="animationCanvas">
+            <!-- 动态内容 -->
+        </div>
+    </div>
+    
+    <div class="progress-section">
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="step-dots">
+            <div class="step-dot" id="dot1"><div class="dot"></div>锤击</div>
+            <div class="step-dot" id="dot2"><div class="dot"></div>碎片</div>
+            <div class="step-dot" id="dot3"><div class="dot"></div>熔炉</div>
+            <div class="step-dot" id="dot4"><div class="dot"></div>灰烬</div>
+            <div class="step-dot" id="dot5"><div class="dot"></div>生长</div>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <button class="btn-primary" id="playBtn" onclick="playFullAnimation()">▶ 播放完整动画</button>
+        <button class="btn-secondary" onclick="resetAnimation()">↺ 重置</button>
+    </div>
+    
+    <div class="step-buttons">
+        <button class="btn-step" onclick="playStep(1)">1.锤击</button>
+        <button class="btn-step" onclick="playStep(2)">2.碎片</button>
+        <button class="btn-step" onclick="playStep(3)">3.熔炉</button>
+        <button class="btn-step" onclick="playStep(4)">4.灰烬</button>
+        <button class="btn-step" onclick="playStep(5)">5.生长</button>
+    </div>
+
+    <script>
+        let isAnimating = false;
+        let currentStep = 0;
+        const totalSteps = 5;
+        
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        
+        // 音效函数
+        function playHammerSound() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.setValueAtTime(150, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(50, audioContext.currentTime + 0.1);
+            
+            gainNode.gain.setValueAtTime(0.5, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.15);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.15);
+        }
+        
+        function playBreakSound() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(200, audioContext.currentTime + 0.3);
+            oscillator.type = 'sawtooth';
+            
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.3);
+        }
+        
+        function playMagicSound() {
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            oscillator.frequency.setValueAtTime(400, audioContext.currentTime);
+            oscillator.frequency.linearRampToValueAtTime(800, audioContext.currentTime + 0.5);
+            oscillator.type = 'sine';
+            
+            gainNode.gain.setValueAtTime(0.2, audioContext.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0, audioContext.currentTime + 0.5);
+            
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.5);
+        }
+        
+        function updateStage(title, step) {
+            document.getElementById('stageTitle').textContent = title;
+            document.getElementById('stageNumber').textContent = step + '/' + totalSteps;
+            document.getElementById('progressFill').style.width = (step / totalSteps * 100) + '%';
+            
+            for (let i = 1; i <= totalSteps; i++) {
+                const dot = document.getElementById('dot' + i);
+                dot.classList.remove('active', 'completed');
+                if (i < step) dot.classList.add('completed');
+                else if (i === step) dot.classList.add('active');
+            }
+        }
+        
+        function createSoundWaves() {
+            const canvas = document.getElementById('animationCanvas');
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => {
+                    const wave = document.createElement('div');
+                    wave.className = 'sound-wave active';
+                    canvas.appendChild(wave);
+                    setTimeout(() => wave.remove(), 600);
+                }, i * 80);
+            }
+        }
+        
+        function createMagicParticles() {
+            const canvas = document.getElementById('animationCanvas');
+            for (let i = 0; i < 30; i++) {
+                setTimeout(() => {
+                    const particle = document.createElement('div');
+                    particle.className = 'magic-particle';
+                    particle.style.left = '50%';
+                    particle.style.bottom = '30%';
+                    particle.style.animation = `particleFloat ${1 + Math.random()}s ease-out forwards`;
+                    particle.style.setProperty('--tx', (Math.random() - 0.5) * 300 + 'px');
+                    particle.style.setProperty('--ty', -(100 + Math.random() * 200) + 'px');
+                    canvas.appendChild(particle);
+                    setTimeout(() => particle.remove(), 2000);
+                }, i * 50);
+            }
+            
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes particleFloat {
+                    0% { transform: translate(0, 0) scale(1); opacity: 1; }
+                    100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+                }
+            `;
+            document.head.appendChild(style);
+        }
+        
+        // 步骤1: 锤击石头
+        function step1Hammer() {
+            return new Promise(resolve => {
+                updateStage('🔨 锤击石头', 1);
+                const canvas = document.getElementById('animationCanvas');
+                canvas.innerHTML = `
+                    <div class="stone-egg" id="stone"></div>
+                    <div class="hammer-img" id="hammer"></div>
+                    <div class="sound-wave" id="soundWave"></div>
+                `;
+                
+                setTimeout(() => {
+                    document.getElementById('hammer').classList.add('striking');
+                    
+                    setTimeout(() => {
+                        document.getElementById('stone').classList.add('cracking');
+                        document.getElementById('mainStage').classList.add('shake-screen');
+                        createSoundWaves();
+                        playHammerSound();
+                        
+                        setTimeout(() => {
+                            document.getElementById('mainStage').classList.remove('shake-screen');
+                        }, 400);
+                    }, 200);
+                }, 300);
+                
+                setTimeout(resolve, 1500);
+            });
+        }
+        
+        // 步骤2: 碎片掉落
+        function step2Fragments() {
+            return new Promise(resolve => {
+                updateStage('💎 碎片掉落', 2);
+                const canvas = document.getElementById('animationCanvas');
+                canvas.innerHTML = `
+                    <div class="stone-egg" style="opacity:0.4;transform:scale(0.85);"></div>
+                    <div class="fragment-container" id="fragmentContainer"></div>
+                    <div class="cabinet-img"></div>
+                `;
+                
+                playBreakSound();
+                
+                const container = document.getElementById('fragmentContainer');
+                for (let i = 0; i < 8; i++) {
+                    setTimeout(() => {
+                        const fragment = document.createElement('div');
+                        fragment.className = 'fragment falling';
+                        fragment.style.left = (30 + Math.random() * 40) + '%';
+                        fragment.style.top = '30%';
+                        fragment.style.width = (18 + Math.random() * 15) + 'px';
+                        fragment.style.height = (18 + Math.random() * 15) + 'px';
+                        fragment.style.background = `linear-gradient(145deg, hsl(${210 + Math.random() * 20}, 25%, ${45 + Math.random() * 15}%), hsl(${210 + Math.random() * 20}, 20%, 30%))`;
+                        fragment.style.borderRadius = `${30 + Math.random() * 40}% ${40 + Math.random() * 30}% ${50 + Math.random() * 30}% ${30 + Math.random() * 40}%`;
+                        container.appendChild(fragment);
+                    }, i * 80);
+                }
+                
+                setTimeout(resolve, 2000);
+            });
+        }
+        
+        // 步骤3: 熔炉焚烧
+        function step3Furnace() {
+            return new Promise(resolve => {
+                updateStage('🔥 熔炉焚烧', 3);
+                const canvas = document.getElementById('animationCanvas');
+                canvas.innerHTML = `
+                    <div class="furnace-img" id="furnace"></div>
+                    <div class="hands-img moving" id="hands"></div>
+                `;
+                
+                setTimeout(() => {
+                    playMagicSound();
+                }, 800);
+                
+                setTimeout(resolve, 2500);
+            });
+        }
+        
+        // 步骤4: 灰烬入瓶
+        function step4Bottle() {
+            return new Promise(resolve => {
+                updateStage('🫙 灰烬入瓶', 4);
+                const canvas = document.getElementById('animationCanvas');
+                canvas.innerHTML = `
+                    <div class="bottle-wrapper">
+                        <div class="bottle-img" id="bottle"></div>
+                        <div class="bottle-lid-img visible" id="lid"></div>
+                        <div class="ash-pouring" id="ash"></div>
+                    </div>
+                `;
+                
+                setTimeout(() => {
+                    document.getElementById('lid').classList.add('opening');
+                    
+                    setTimeout(() => {
+                        document.getElementById('bottle').classList.add('open');
+                        document.getElementById('ash').classList.add('pouring');
+                        playBreakSound();
+                        
+                        setTimeout(() => {
+                            document.getElementById('bottle').classList.remove('open');
+                            document.getElementById('bottle').classList.add('with-ash');
+                            document.getElementById('lid').classList.remove('opening');
+                            document.getElementById('lid').classList.add('closing');
+                        }, 1200);
+                    }, 500);
+                }, 500);
+                
+                setTimeout(resolve, 3000);
+            });
+        }
+        
+        // 步骤5: 绿芽生长
+        function step5Growth() {
+            return new Promise(resolve => {
+                updateStage('🌱 绿芽生长', 5);
+                const canvas = document.getElementById('animationCanvas');
+                canvas.innerHTML = `
+                    <div class="bottle-wrapper magic-glow">
+                        <div class="bottle-img with-ash" id="bottle"></div>
+                        <div class="sprout-container" id="sproutContainer">
+                            <div class="sprout-img stage-1" id="sprout1"></div>
+                        </div>
+                    </div>
+                    <div class="completion-effect" id="completion">✨</div>
+                `;
+                
+                const sproutContainer = document.getElementById('sproutContainer');
+                const stages = ['sprout1'];
+                
+                setTimeout(() => {
+                    sproutContainer.classList.add('growing');
+                    document.getElementById('sprout1').classList.add('visible');
+                    playMagicSound();
+                    
+                    // 阶段切换
+                    let currentStage = 1;
+                    const stageInterval = setInterval(() => {
+                        currentStage++;
+                        if (currentStage <= 5) {
+                            const sprout = document.getElementById('sprout1');
+                            sprout.className = 'sprout-img stage-' + currentStage + ' visible';
+                            playMagicSound();
+                        } else {
+                            clearInterval(stageInterval);
+                            document.getElementById('completion').classList.add('show');
+                            createMagicParticles();
+                        }
+                    }, 500);
+                }, 300);
+                
+                setTimeout(resolve, 4000);
+            });
+        }
+        
+        async function playFullAnimation() {
+            if (isAnimating) return;
+            isAnimating = true;
+            
+            const btn = document.getElementById('playBtn');
+            btn.disabled = true;
+            btn.textContent = '⏸ 播放中...';
+            
+            await step1Hammer();
+            await step2Fragments();
+            await step3Furnace();
+            await step4Bottle();
+            await step5Growth();
+            
+            btn.disabled = false;
+            btn.textContent = '▶ 再次播放';
+            isAnimating = false;
+        }
+        
+        async function playStep(stepNum) {
+            if (isAnimating) return;
+            isAnimating = true;
+            
+            switch(stepNum) {
+                case 1: await step1Hammer(); break;
+                case 2: await step2Fragments(); break;
+                case 3: await step3Furnace(); break;
+                case 4: await step4Bottle(); break;
+                case 5: await step5Growth(); break;
+            }
+            
+            isAnimating = false;
+        }
+        
+        function resetAnimation() {
+            isAnimating = false;
+            currentStep = 0;
+            document.getElementById('animationCanvas').innerHTML = '';
+            updateStage('准备开始', 0);
+            document.getElementById('playBtn').disabled = false;
+            document.getElementById('playBtn').textContent = '▶ 播放完整动画';
+        }
+        
+        // 初始化
+        resetAnimation();
+    </script>
+</body>
+</html>
